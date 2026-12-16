@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listen player | Te Mātāpuna</title>
+<meta name="claude:search" content="A general-purpose listen player for library web and Canvas pages. It reads a spoken script aloud with the device's own voices, shows each sentence as it is read, and offers speed, voice, sentence skipping and a clickable transcript. Staff can paste a script to preview it and get the embed code for any page.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+/* Listen player: one script per page, loaded from scripts/<name>.txt in this repo.
+   Text file format: optional first line "# Title", then paragraphs separated by a blank line. */
+:root{color-scheme:light;--ink:#222222;--muted:#555555;--line:#c9d3d3;--surf:#f5f8f8;--acc:#006BA8;--navy:#124A53;--teal:#1B6E78;--hl:#ffe08a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.6 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--acc);text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+[hidden]{display:none!important}
+.btn{font:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--teal);background:#fff;color:var(--navy);font-weight:700;cursor:pointer}
+.btn:hover{background:#e8f5f6}
+.btn.pri{background:var(--navy);border-color:var(--navy);color:#fff;min-width:120px}
+.btn.pri:hover{background:#0d3a41}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+select,textarea,input{font:inherit;color:var(--ink);border:2px solid #8c959f;border-radius:8px;padding:6px 10px;background:#fff}
+textarea{width:100%;min-height:220px;line-height:1.55}
+input[type=text]{width:100%}
+</style>
+</head>
+<body>
+<main id="main"></main>
+
+<style>
+.lp{padding:14px 16px}
+.lp .now{font-size:19px;line-height:1.5;min-height:3.2em;margin:0 0 10px;padding:10px 14px;border-radius:10px;background:var(--surf);border:1px solid var(--line)}
+.lp .ctr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lp .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:10px 0 0}
+.lp .bar i{display:block;height:100%;width:0;background:var(--teal)}
+.lp .meta{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:10px 0 0;color:var(--muted);font-size:15px}
+.lp .meta select{max-width:100%;font-size:15px;padding:4px 8px}
+.lp .warn{background:#fff4c2;color:#5c4800;border-radius:8px;padding:8px 12px;margin:10px 0 0}
+.lp details{margin-top:12px}
+.lp summary{cursor:pointer;font-weight:700;min-height:32px}
+.lp .tx{margin:8px 0 0;max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.lp .tx p{margin:0 0 8px}
+.lp .tx span{cursor:pointer;border-radius:4px;padding:2px 3px}
+.lp .tx span:hover{background:var(--surf)}
+.lp .tx span.on{background:var(--hl)}
+.page{max-width:58rem;margin:0 auto;padding:22px 20px 40px}
+.page h1{font-size:clamp(28px,4vw,38px);line-height:1.1;margin:0 0 10px}
+.card{border:2px solid var(--navy);border-radius:10px;overflow:hidden;margin:0 0 18px}
+.card > h2{margin:0;padding:10px 16px;background:var(--navy);color:#fff;font-size:18px}
+.card .in{padding:14px 16px}
+code,pre{font-family:ui-monospace,Consolas,monospace;font-size:14px}
+pre{white-space:pre-wrap;word-break:break-all;background:var(--surf);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.field{margin:0 0 12px}
+.field label{display:block;font-weight:700;margin:0 0 4px}
+.hint{color:var(--muted);font-size:15px;margin:0 0 6px}
+.status{min-height:1.4em;color:var(--muted);font-size:15px}
+</style>
+
+<script>
+{
+const BASE = 'https://te-matapuna-aut-library.github.io/listen/';
+const q = new URLSearchParams(location.search);
+const main = document.getElementById('main');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('listen.'+k); return v===null ? d : v; }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem('listen.'+k, v); }catch(e){} }
+};
+
+// "# Title" on the first line, then paragraphs separated by blank lines
+function parse(raw){
+  let text = raw.replace(/\r/g,'').trim(), title = '';
+  const m = text.match(/^#\s*(.+)\n/);
+  if(m){ title = m[1].trim(); text = text.slice(m[0].length).trim(); }
+  const paras = text.split(/\n\s*\n/).map(p => p.replace(/\s*\n\s*/g,' ').trim()).filter(Boolean);
+  const split = p => p.match(/[^.!?]+(?:[.!?]+["”’)]*|$)/g).map(s => s.trim()).filter(Boolean)
+    .reduce((acc, s) => { // keep "et al." and "e.g." inside their sentence
+      if(acc.length && /\b(?:al|e\.g|i\.e|p|pp|para|vol|no)\.$/i.test(acc[acc.length-1])) acc[acc.length-1] += ' ' + s; else acc.push(s);
+      return acc; }, []);
+  return {title, paras: paras.map(split)};
+}
+
+function player(host, script, opts={}){
+  const S = script.paras.flat();
+  if(!S.length){ host.innerHTML = '<p class="lp">There is nothing to read yet.</p>'; return; }
+  let n = 0; const ids = script.paras.map(p => p.map(() => n++));
+  host.innerHTML = `<div class="lp" role="region" aria-label="Audio player${script.title ? ': '+esc(script.title) : ''}">
+    <p class="now" aria-hidden="true"></p>
+    <div class="ctr">
+      <button type="button" class="btn pri play">Play</button>
+      <button type="button" class="btn back" aria-label="Previous sentence">&#9664;&#9664; Back</button>
+      <button type="button" class="btn next" aria-label="Next sentence">Next &#9654;&#9654;</button>
+    </div>
+    <div class="bar" aria-hidden="true"><i></i></div>
+    <div class="meta">
+      <span class="pos" aria-live="polite"></span>
+      <label>Speed <select class="rate"><option value="0.8">0.8&times;</option><option value="1">1&times;</option><option value="1.2">1.2&times;</option><option value="1.4">1.4&times;</option></select></label>
+      <label>Voice <select class="voice"></select></label>
+    </div>
+    <p class="warn" hidden></p>
+    ${opts.transcript ? `<details><summary>Show the transcript and choose where to start</summary><div class="tx">${script.paras.map((p,i) => '<p>' + p.map((s,j) => `<span data-n="${ids[i][j]}" tabindex="0" role="button">${esc(s)}</span>`).join(' ') + '</p>').join('')}</div></details>` : ''}
+    ${opts.textLink ? `<p class="meta" style="margin-top:8px"><a href="${esc(opts.textLink)}" target="_blank" rel="noopener">Open the transcript as text</a></p>` : ''}
+  </div>`;
+  const $ = s => host.querySelector(s);
+  const now=$('.now'), play=$('.play'), pos=$('.pos'), bar=$('.bar i'), rate=$('.rate'), vsel=$('.voice'), warn=$('.warn'), tx=$('.tx');
+  let i=0, playing=false, voices=[], token=0;
+  rate.value = store.get('rate','1');
+  const show = () => {
+    now.textContent = S[i];
+    pos.textContent = `Sentence ${i+1} of ${S.length}`;
+    bar.style.width = (i/S.length*100)+'%';
+    if(tx){ tx.querySelectorAll('span.on').forEach(e => e.classList.remove('on')); const c = tx.querySelector(`[data-n="${i}"]`); if(c){ c.classList.add('on'); c.scrollIntoView({block:'nearest'}); } }
+  };
+  const score = v => {
+    const nm = v.name.toLowerCase(), l = (v.lang||'').toLowerCase().replace('_','-');
+    if(!l.startsWith('en')) return -1;
+    let s = 10 + ({'en-nz':6,'en-au':4,'en-gb':3,'en-us':2}[l]||0);
+    if(/natural|neural|online|premium|enhanced/.test(nm)) s += 8;
+    return s;
+  };
+  const loadVoices = () => {
+    voices = speechSynthesis.getVoices().filter(v => score(v) >= 0).sort((a,b) => score(b)-score(a));
+    if(!voices.length) return;
+    vsel.innerHTML = voices.map((v,k) => `<option value="${k}">${esc(v.name.replace(/^Microsoft\s+/,'').replace(/\s+-\s+/,' · '))}</option>`).join('');
+    const k = voices.findIndex(v => v.name === store.get('voice',''));
+    vsel.value = String(k >= 0 ? k : 0); warn.hidden = true;
+  };
+  if(!('speechSynthesis' in window)){
+    warn.hidden=false; warn.textContent='This browser can’t read aloud. Use the transcript, or your browser’s own read-aloud tool.'; play.disabled=true;
+  } else {
+    loadVoices(); speechSynthesis.addEventListener('voiceschanged', loadVoices);
+    setTimeout(() => { if(!voices.length){ warn.hidden=false; warn.textContent='No reading voice was found on this device. Use the transcript, or try Microsoft Edge, which has natural-sounding voices.'; } }, 2000);
+  }
+  const speak = () => {
+    const my = ++token, u = new SpeechSynthesisUtterance(S[i]), v = voices[+vsel.value];
+    if(v){ u.voice=v; u.lang=v.lang; } else u.lang='en-NZ';
+    u.rate = +rate.value;
+    u.onend = () => { if(my!==token || !playing) return; if(i < S.length-1){ i++; show(); speak(); } else { playing=false; play.textContent='Play from the start'; i=0; show(); bar.style.width='100%'; } };
+    u.onerror = () => { if(my!==token) return; playing=false; play.textContent='Play'; };
+    speechSynthesis.speak(u);
+  };
+  const start = () => { speechSynthesis.cancel(); playing=true; play.textContent='Pause'; show(); speak(); };
+  const stop = () => { token++; playing=false; speechSynthesis.cancel(); play.textContent='Play'; show(); };
+  play.addEventListener('click', () => playing ? stop() : start());
+  $('.back').addEventListener('click', () => { i=Math.max(0,i-1); playing ? start() : show(); });
+  $('.next').addEventListener('click', () => { i=Math.min(S.length-1,i+1); playing ? start() : show(); });
+  rate.addEventListener('change', () => { store.set('rate', rate.value); if(playing) start(); });
+  vsel.addEventListener('change', () => { const v=voices[+vsel.value]; if(v) store.set('voice', v.name); if(playing) start(); });
+  if(tx){
+    tx.addEventListener('click', e => { if(e.target.dataset.n!==undefined){ i=+e.target.dataset.n; start(); } });
+    tx.addEventListener('keydown', e => { if((e.key==='Enter'||e.key===' ') && e.target.dataset.n!==undefined){ e.preventDefault(); i=+e.target.dataset.n; start(); } });
+  }
+  addEventListener('pagehide', () => { try{ speechSynthesis.cancel(); }catch(e){} });
+  show();
+}
+
+// ---------- player mode: ?src=scripts/name.txt (files in this repo only)
+const src = q.get('src'), embed = q.get('embed') === '1';
+if(src){
+  const ok = /^[\w\-\/]+\.(txt|md)$/.test(src) && !src.includes('..');
+  if(embed) document.body.style.background = '#fff';
+  const wrap = document.createElement('div');
+  if(!embed){ wrap.className = 'page'; }
+  main.append(wrap);
+  if(!ok){ wrap.innerHTML = '<h1 class="sr">Listen</h1><p class="lp">This player can only read script files from its own scripts folder.</p>'; }
+  else fetch(src).then(r => { if(!r.ok) throw new Error(r.status); return r.text(); }).then(raw => {
+    const script = parse(raw);
+    document.title = (script.title ? script.title + ' | ' : '') + 'Listen';
+    const h1 = document.createElement('h1');
+    h1.textContent = script.title ? 'Listen: ' + script.title : 'Listen';
+    if(embed) h1.className = 'sr';
+    wrap.append(h1);
+    const host = document.createElement('div'); wrap.append(host);
+    player(host, script, {transcript: !embed || q.get('transcript')==='1', textLink: embed ? null : src});
+  }).catch(() => { wrap.innerHTML = '<h1 class="sr">Listen</h1><p class="lp">The script for this page couldn’t be loaded. The page itself has the same content to read.</p>'; });
+}
+// ---------- maker mode: no src, for staff
+else {
+  main.innerHTML = `<div class="page">
+    <h1>Listen player</h1>
+    <p>Add a &ldquo;listen to this page&rdquo; player to any Canvas or web page. The player reads a short spoken script aloud with the voices on the student&rsquo;s own device, and shows each sentence as it reads.</p>
+    <section class="card"><h2>1. Write and try the script</h2><div class="in">
+      <p class="hint">Write it to be heard: short sentences, no tables, no &ldquo;see below&rdquo;. Put a blank line between paragraphs. An optional first line starting with # becomes the title.</p>
+      <div class="field"><label for="txt">Script</label><textarea id="txt"># Referencing basics
+
+Kia ora, and welcome. This is a short spoken version of the page.
+
+Referencing shows your reader where your ideas and information came from.</textarea></div>
+      <div id="preview"></div>
+    </div></section>
+    <section class="card"><h2>2. Save it as a script file</h2><div class="in">
+      <div class="field"><label for="fname">File name</label><p class="hint" id="fh">Lower case, hyphens, ending in .txt. Usually the page&rsquo;s name.</p><input type="text" id="fname" value="referencing-basics.txt" aria-describedby="fh" autocomplete="off"></div>
+      <div class="row"><button type="button" class="btn" id="copytxt">Copy the script</button></div>
+      <p class="hint" style="margin-top:8px">Add it to the <code>scripts</code> folder of the <code>listen</code> repository on GitHub (Add file, then Create new file, and type <code>scripts/</code> before the name).</p>
+    </div></section>
+    <section class="card"><h2>3. Paste the player into the page</h2><div class="in">
+      <p class="hint">In the Canvas editor, open the HTML editor and paste this where the player should go, usually just under the page&rsquo;s introduction.</p>
+      <pre id="snippet"></pre>
+      <div class="row"><button type="button" class="btn pri" id="copysnip">Copy the code</button></div>
+    </div></section>
+    <p class="status" role="status" aria-live="polite"></p>
+  </div>`;
+  const txt = document.getElementById('txt'), fname = document.getElementById('fname'), snip = document.getElementById('snippet'), status = document.querySelector('.status');
+  const clean = n => (n.trim().toLowerCase().replace(/\.txt$/,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'page') + '.txt';
+  const transcript = raw => parse(raw).paras.map(p => `<p>${esc(p.join(' '))}</p>`).join('\n');
+  const render = () => {
+    const f = clean(fname.value), script = parse(txt.value);
+    snip.textContent =
+`<details style="border: 1px solid #c9d3d3; border-radius: 8px; margin: 0 0 1.5rem 0;">
+<summary style="cursor: pointer; padding: 0.8rem 1.1rem; background-color: #f5f8f8; border-radius: 8px;"><strong>Listen to this page instead</strong></summary>
+<div style="padding: 0.9rem 1.1rem 0.4rem 1.1rem;">
+<iframe style="display: block; width: 100%; border: 1px solid #c9d3d3; border-radius: 8px; margin: 0 0 0.9rem 0;" title="Audio player for this page" src="${BASE}?src=scripts/${f}&amp;embed=1" width="100%" height="290" loading="lazy"></iframe>
+<p style="margin: 0 0 0.5rem 0;"><strong>Transcript</strong></p>
+${transcript(txt.value)}
+</div>
+</details>`;
+    player(document.getElementById('preview'), script, {transcript: true});
+  };
+  let t; txt.addEventListener('input', () => { clearTimeout(t); t = setTimeout(render, 400); });
+  fname.addEventListener('input', render);
+  const copy = async (s) => { try{ await navigator.clipboard.writeText(s); status.textContent='Copied.'; }catch(e){ status.textContent='Copying is blocked here. Select the text and copy it yourself.'; } };
+  document.getElementById('copytxt').addEventListener('click', () => copy(txt.value.trim() + '\n'));
+  document.getElementById('copysnip').addEventListener('click', () => copy(snip.textContent));
+  render();
+}
+}
+</script>
+</body>
+</html>

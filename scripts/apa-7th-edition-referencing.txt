@@ -1,0 +1,15 @@
+# APA 7th edition referencing
+
+This is the spoken version of the APA 7th edition referencing page.
+
+The quickest way to get a reference right is the APA 7 Reference Builder, at the top of this page. Choose the type of source and enter its details, and it formats the reference, shows your in-text citations and explains each choice. You can try writing the reference yourself first and then compare.
+
+For anything the builder doesn’t cover, such as an unusual source or a question about your reference list, ask the APA Referencing Agent, which is also on this page. Give it the details you have and the type of source. Then check its answer against the AUT APA guide before you use it.
+
+Every APA reference answers four questions. Who? That’s the author. When? The year, in brackets. What? The title. And where? The source, such as the journal, publisher or website, with a DOI or web address.
+
+In your writing, an APA citation gives the author’s surname and the year. You can put both in brackets at the end of your sentence, which is called a parenthetical citation. Or you can name the author in your sentence, with the year in brackets after the name, which is called a narrative citation. Two authors are joined with the word and in your sentence, and with an ampersand in brackets. Three or more authors are shortened to the first author’s surname and et al. If you quote, add the page number.
+
+Your reference list starts on a new page headed References. Entries are in alphabetical order by the first author’s surname, with a hanging indent. Titles of articles and books use sentence case, which means a capital letter only for the first word, the first word after a colon, and names of people and places.
+
+Before you submit, try the spot the errors exercise, and work through the checklist at the end of the page.

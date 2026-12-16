@@ -1,0 +1,9 @@
+# Referencing guides
+
+This is the spoken version of the referencing guides page.
+
+Your assessment brief should name the referencing style to use. If it doesn’t, ask your lecturer. The page lists guides for each style used at AUT: APA, Chicago, IEEE, the New Zealand Law Style Guide, Harvard and Vancouver. There are video playlists for APA, Chicago and New Zealand Law. The APA and law videos have transcripts you can download, and the APA videos also come in New Zealand Sign Language.
+
+If you keep a lot of sources, a reference manager can store them and create references for you. AUT supports EndNote, and Zotero and Mendeley are free. Whichever tool you use, check its references against your style guide, because they can contain mistakes such as wrong capitals or missing details.
+
+Every referencing style records the same four details about a source: who created it, when it was published, what it’s called and where to find it. Styles differ in the order of those details, the punctuation between them, and how the citation appears in your sentence. At the end of the page, you can open one journal article written out in APA, Chicago and IEEE, with the four details shaded the same way each time.
